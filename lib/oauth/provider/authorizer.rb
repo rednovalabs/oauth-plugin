@@ -1,4 +1,5 @@
 require 'uri'
+require 'erb'
 
 module OAuth
   module Provider
@@ -69,7 +70,9 @@ module OAuth
 
       def encode_response
         response.map do |k, v|
-          [URI.escape(k.to_s),URI.escape(v)] * "="
+          # ERB::Util.url_encode mirrors the removed URI.escape (spaces -> %20,
+          # RFC 3986 unreserved), which matters for redirect-URI query components.
+          [ERB::Util.url_encode(k.to_s), ERB::Util.url_encode(v.to_s)] * "="
         end * "&"
       end
 

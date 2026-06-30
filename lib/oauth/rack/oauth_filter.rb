@@ -82,10 +82,29 @@ module OAuth
         begin
           signature = OAuth::Signature.build(request, options, &block)
           return false unless OauthNonce.remember(signature.request.nonce, signature.request.timestamp)
-          value = signature.verify
-          value
+
+          # A client application may have more than one valid secret (e.g. during
+          # secret rotation). Verify the request signature against each candidate
+          # secret and succeed on the first match. The nonce is remembered exactly
+          # once above, regardless of how many candidates we try.
+          oauth1_candidate_secrets(signature).any? do |secret|
+            OAuth::Signature.build(request) { [signature.token_secret, secret] }.verify
+          end
         rescue OAuth::Signature::UnknownSignatureMethod => e
           false
+        end
+      end
+
+      # Returns the consumer secrets to verify the request signature against.
+      # Client applications that expose #oauth_secret_candidates (multiple secrets)
+      # return all of their currently-valid secrets; others fall back to the single
+      # secret already resolved on the signature.
+      def oauth1_candidate_secrets(signature)
+        client_application = ClientApplication.find_by_key(signature.request.consumer_key)
+        if client_application.respond_to?(:oauth_secret_candidates)
+          client_application.oauth_secret_candidates
+        else
+          [signature.consumer_secret]
         end
       end
 
